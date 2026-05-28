@@ -1476,6 +1476,7 @@ export default function Index() {
                   reactMode: true,
                   reactSteps: recoveryReactSteps.length > 0 ? recoveryReactSteps : undefined,
                 }
+                chat.list.push(virtualAssistant)
                 setCurrentChatItem(virtualAssistant)
                 console.log('[恢复状态] 无 assistant 消息，已创建虚拟 ChatItem 以启用研究面板')
               }
