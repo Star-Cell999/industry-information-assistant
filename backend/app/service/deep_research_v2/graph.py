@@ -577,6 +577,7 @@ class DeepResearchGraph:
             try:
                 while True:
                     await asyncio.sleep(interval)
+                    _ensure_phase_step()
                     update_ui_state()
                     saved = self._save_checkpoint(state, user_id, ui_state)
                     if saved:
@@ -585,6 +586,21 @@ class DeepResearchGraph:
                         logger.info(f"[增量检查点] facts={facts_count}, kg_nodes={kg_nodes}, phase={state.get('phase')}")
             except asyncio.CancelledError:
                 pass
+
+        def _ensure_phase_step():
+            """确保当前阶段的步骤已注册到 research_steps，使前端 recovery 能正确挂载数据"""
+            phase = state.get("phase", "")
+            phase_to_step = {
+                ResearchPhase.RESEARCHING.value: "researching",
+                ResearchPhase.ANALYZING.value: "analyzing",
+            }
+            step_type = phase_to_step.get(phase)
+            if not step_type:
+                return
+            if not any(s.get("type") == step_type for s in ui_state["research_steps"]):
+                ui_state["research_steps"].append({
+                    "type": step_type, "status": "running"
+                })
 
         try:
             # Phase 1: Plan
