@@ -153,10 +153,12 @@ class DeepResearchGraph:
     ) -> bool:
         """保存检查点（包含后端状态和 UI 状态）"""
         if not self.checkpoint_service:
+            logger.warning("[Checkpoint] 无法保存：checkpoint_service 为 None（导入失败？）")
             return False
 
         session_id = state.get("session_id", "")
         if not session_id:
+            logger.warning("[Checkpoint] 无法保存：state 中 session_id 为空")
             return False
 
         try:
@@ -170,6 +172,8 @@ class DeepResearchGraph:
             if checkpoint_id:
                 logger.info(f"Checkpoint saved: {checkpoint_id}")
                 return True
+            else:
+                logger.warning("[Checkpoint] save_checkpoint 返回 None（数据库写入可能失败）")
         except Exception as e:
             logger.warning(f"Failed to save checkpoint: {e}")
 
@@ -560,10 +564,12 @@ class DeepResearchGraph:
                        f"steps={[s.get('type') for s in ui_state['research_steps']]}")
 
             if self._save_checkpoint(state, user_id, ui_state):
-                logger.info(f"[检查点保存成功] session_id={session_id}")
+                logger.info(f"[检查点保存成功] session_id={session_id}, phase={state.get('phase')}")
                 return {"type": "checkpoint_saved", "phase": state.get("phase", ""), "session_id": session_id}
             else:
-                logger.error(f"[检查点保存失败] session_id={session_id}")
+                logger.error(f"[检查点保存失败] session_id={session_id}, phase={state.get('phase', '')}, "
+                             f"has_cp_service={self.checkpoint_service is not None}, "
+                             f"has_session_id={bool(state.get('session_id'))}")
             return None
 
         try:
