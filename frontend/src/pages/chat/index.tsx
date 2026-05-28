@@ -1546,7 +1546,10 @@ export default function Index() {
   }, [currentChatItem])
 
   // 聚合所有研究步骤的数据，用于在tab中显示完整信息
-  const aggregatedResearchData = useMemo(() => {
+  // 使用 useState + useEffect 而非 useMemo，因为数据源来自 useRef（React 不追踪 ref 变更）
+  const [aggregatedResearchData, setAggregatedResearchData] = useState<ResearchDetailData | null>(null)
+
+  useEffect(() => {
     console.log(`[前端] ========== 计算 aggregatedResearchData ==========`)
     console.log(`[前端] isDeepResearchMode=${isDeepResearchMode}, detailsSize=${researchDetailsRef.current.size}, version=${researchDataVersion}`)
     console.log(`[前端] currentChatItem?.type=${currentChatItem?.type}, ChatType.Deepsearch=${ChatType.Deepsearch}`)
@@ -1555,7 +1558,8 @@ export default function Index() {
 
     if (!isDeepResearchMode || researchDetailsRef.current.size === 0) {
       console.log(`[前端] ⚠️ 跳过聚合: isDeepResearchMode=${isDeepResearchMode}, size=${researchDetailsRef.current.size}`)
-      return null
+      setAggregatedResearchData(null)
+      return
     }
 
     // 从所有步骤中收集数据
@@ -1605,7 +1609,7 @@ export default function Index() {
       sections: allSections,
     }
 
-    return aggregated
+    setAggregatedResearchData(aggregated)
   }, [isDeepResearchMode, selectedResearchDetail, researchSteps, researchDataVersion])  // researchSteps/version 变化时重新计算
 
   // 确定右侧面板显示内容
