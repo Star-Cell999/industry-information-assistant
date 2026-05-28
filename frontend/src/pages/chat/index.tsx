@@ -1149,6 +1149,7 @@ export default function Index() {
   const hasSentInitialMessage = useRef(false)
   const hasLoadedCheckpoint = useRef(false)
   const hasLoadedMessages = useRef(false)
+  const [messagesLoaded, setMessagesLoaded] = useState(false)  // 信号：消息加载完成 → 触发 checkpoint 加载
   const previousIdRef = useRef<string | undefined>(undefined)
 
   // 当 session ID 变化时，重置加载状态
@@ -1158,6 +1159,7 @@ export default function Index() {
       previousIdRef.current = id
       hasLoadedMessages.current = false
       hasLoadedCheckpoint.current = false
+      setMessagesLoaded(false)
       hasSentInitialMessage.current = false
       // 清空消息列表和研究状态
       console.log(`[前端] ⚠️ 会话切换: 清空 researchDetailsRef`)
@@ -1205,6 +1207,7 @@ export default function Index() {
     if (cachedSession && cachedSession.id === id && cachedSession.messages?.length > 0) {
       console.log('[加载消息] 使用预加载的数据:', cachedSession.messages.length, '条')
       hasLoadedMessages.current = true
+      setMessagesLoaded(true)
       populateMessages(cachedSession.messages)
       return
     }
@@ -1222,17 +1225,19 @@ export default function Index() {
           populateMessages(session.messages)
           console.log('[加载消息] 消息恢复完成')
         }
+        setMessagesLoaded(true)  // 无论有无消息，都通知 checkpoint 可以加载了
       } catch (e) {
         console.log('[加载消息] 加载失败或无消息:', e)
+        setMessagesLoaded(true)  // 失败也通知，避免永久阻塞
       }
     }
 
     loadSessionMessages()
   }, [id, chat])
 
-  // 加载并恢复研究检查点状态
+  // 加载并恢复研究检查点状态（等消息加载完成后才执行，消除竞态条件）
   useEffect(() => {
-    if (!id || hasLoadedCheckpoint.current) return
+    if (!id || hasLoadedCheckpoint.current || !messagesLoaded) return
 
     async function loadCheckpoint() {
       const maxRetries = 3
@@ -1465,7 +1470,7 @@ export default function Index() {
   }
 
   loadCheckpoint()
-}, [id, chat])
+}, [id, chat, messagesLoaded])
 
   useEffect(() => {
     if (ctx?.data?.message && !hasSentInitialMessage.current) {
