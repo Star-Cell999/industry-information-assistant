@@ -60,6 +60,7 @@ export default function Index() {
   const researchDetailsRef = useRef<Map<string, ResearchDetailData>>(new Map())
   // 版本计数器 - 用于触发 aggregatedResearchData 重新计算
   const [researchDataVersion, setResearchDataVersion] = useState(0)
+  const pollingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // 同步 researchSteps 到 ref
   useEffect(() => {
@@ -1170,6 +1171,10 @@ export default function Index() {
       setSelectedResearchDetail(null)
       setResearchDataVersion(0)
       setCurrentChatItem(null)
+      if (pollingTimerRef.current) {
+        clearInterval(pollingTimerRef.current)
+        pollingTimerRef.current = null
+      }
     }
   }, [id, chat])
 
@@ -1450,6 +1455,14 @@ export default function Index() {
               }
             })
             console.log('[恢复状态] ✅ 恢复完成，最终状态:', finalSummary)
+
+            if (checkpoint.status === 'running') {
+              if (researchDetailsRef.current.has('researching')) {
+                setSelectedResearchDetail(researchDetailsRef.current.get('researching')!)
+              }
+              startPollingRunningCheckpoint(id!, uiState)
+            }
+
             return
           }
           console.log('[恢复状态] 未找到有效检查点，即将重试')
@@ -1467,6 +1480,64 @@ export default function Index() {
 
     console.log('[恢复状态] 重试耗尽，无检查点可恢复')
     hasLoadedCheckpoint.current = true
+  }
+
+  async function startPollingRunningCheckpoint(sessionId: string, initialUiState: any) {
+    if (pollingTimerRef.current) clearInterval(pollingTimerRef.current)
+
+    pollingTimerRef.current = setInterval(async () => {
+      try {
+        const res = await api.session.getFullResearchCheckpoint(sessionId)
+        const resp = (res as any).data || res
+        if (!resp?.success || !resp?.checkpoint) return
+        const cp = resp.checkpoint
+        const ui = cp.ui_state_json
+
+        if (cp.status !== 'running') {
+          if (pollingTimerRef.current) clearInterval(pollingTimerRef.current)
+          pollingTimerRef.current = null
+          if (cp.status === 'completed') {
+            setResearchSteps(prev => prev.map(s => ({ ...s, status: 'completed' as const })))
+            setResearchDataVersion(v => v + 1)
+            console.log('[轮询] 研究已完成，停止轮询')
+          }
+          return
+        }
+
+        if (ui?.search_results?.length !== initialUiState?.search_results?.length ||
+            ui?.knowledge_graph?.nodes?.length !== initialUiState?.knowledge_graph?.nodes?.length ||
+            ui?.charts?.length !== initialUiState?.charts?.length) {
+
+          const researchingDetail = researchDetailsRef.current.get('researching')
+          if (researchingDetail && ui?.search_results) {
+            researchingDetail.searchResults = ui.search_results.map((r: any, i: number) => ({
+              id: r.id || `sr_${i}`,
+              title: r.title || '',
+              source: r.source || 'web',
+              url: r.url || '',
+              snippet: r.snippet || '',
+              date: r.date || '',
+            }))
+          }
+          if (researchingDetail && ui?.knowledge_graph) {
+            researchingDetail.knowledgeGraph = ui.knowledge_graph
+          }
+          if (ui?.charts?.length > 0) {
+            const analyzingDetail = researchDetailsRef.current.get('analyzing')
+            if (analyzingDetail) analyzingDetail.charts = ui.charts
+          }
+
+          setResearchDataVersion(v => v + 1)
+          console.log('[轮询] 数据已更新: search_results=' + (ui?.search_results?.length || 0) +
+            ', kg_nodes=' + (ui?.knowledge_graph?.nodes?.length || 0) +
+            ', charts=' + (ui?.charts?.length || 0))
+
+          initialUiState = ui
+        }
+      } catch {
+        // 轮询静默失败，下次继续
+      }
+    }, 20000)
   }
 
   loadCheckpoint()
