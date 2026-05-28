@@ -1377,6 +1377,43 @@ export default function Index() {
             // 触发数据更新
             setResearchDataVersion(v => v + 1)
 
+            // 重建 reactSteps 摘要，使左侧「ReAct 推理过程」在恢复后可见
+            const recoveryReactSteps: any[] = []
+            const outline = stateJson?.outline || []
+            const facts = stateJson?.facts || []
+            const kg = uiState?.knowledge_graph || stateJson?.knowledge_graph || {}
+            const kgNodes = kg?.nodes?.length || 0
+            const phase = checkpoint.phase
+
+            if (outline.length > 0) {
+              recoveryReactSteps.push({
+                step: 0, type: 'plan',
+                content: `📋 研究大纲 (${outline.length} 章节):\n${outline.map((s: any, i: number) => `  ${i + 1}. ${s.title || s.id || ''}`).join('\n')}`,
+                timestamp: Date.now(),
+              })
+            }
+            if (facts.length > 0) {
+              recoveryReactSteps.push({
+                step: recoveryReactSteps.length + 1, type: 'observation',
+                content: `🔍 已收集 ${facts.length} 条事实数据`,
+                timestamp: Date.now(),
+              })
+            }
+            if (kgNodes > 0) {
+              recoveryReactSteps.push({
+                step: recoveryReactSteps.length + 1, type: 'observation',
+                content: `🔗 已构建知识图谱 (${kgNodes} 个节点)`,
+                timestamp: Date.now(),
+              })
+            }
+            if (phase && phase !== 'init') {
+              recoveryReactSteps.push({
+                step: recoveryReactSteps.length + 1, type: 'thought',
+                content: `📍 当前阶段: ${phase} | 时间: ${checkpoint.updated_at || ''}`,
+                timestamp: Date.now(),
+              })
+            }
+
             // 恢复聊天记录（仅当消息列表为空时）
             if (stateJson && chat.list.length === 0) {
               // 添加用户问题
@@ -1394,6 +1431,7 @@ export default function Index() {
                 type: ChatType.Deepsearch,
                 content: checkpoint.final_report || uiState?.streaming_report || '',
                 reactMode: true,
+                reactSteps: recoveryReactSteps.length > 0 ? recoveryReactSteps : undefined,
                 charts: uiState?.charts || stateJson.charts || [],
               }
 
@@ -1422,6 +1460,9 @@ export default function Index() {
                 lastAssistant.reactMode = true
                 // 关键：设置类型为深度研究，否则 isDeepResearchMode 会是 false
                 lastAssistant.type = ChatType.Deepsearch
+                if (recoveryReactSteps.length > 0) {
+                  lastAssistant.reactSteps = recoveryReactSteps
+                }
                 setCurrentChatItem(lastAssistant)
                 console.log('[恢复状态] 已设置消息类型为 Deepsearch, type=', lastAssistant.type)
               } else {
@@ -1433,6 +1474,7 @@ export default function Index() {
                   type: ChatType.Deepsearch,
                   content: '',
                   reactMode: true,
+                  reactSteps: recoveryReactSteps.length > 0 ? recoveryReactSteps : undefined,
                 }
                 setCurrentChatItem(virtualAssistant)
                 console.log('[恢复状态] 无 assistant 消息，已创建虚拟 ChatItem 以启用研究面板')
