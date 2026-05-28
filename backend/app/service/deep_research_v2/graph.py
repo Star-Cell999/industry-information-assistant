@@ -572,6 +572,20 @@ class DeepResearchGraph:
                              f"has_session_id={bool(state.get('session_id'))}")
             return None
 
+        async def start_periodic_save(interval: int = 10):
+            """在长阶段内定期增量保存 checkpoint，防止阶段中间刷新导致数据丢失"""
+            try:
+                while True:
+                    await asyncio.sleep(interval)
+                    update_ui_state()
+                    saved = self._save_checkpoint(state, user_id, ui_state)
+                    if saved:
+                        facts_count = len(state.get("facts", []))
+                        kg_nodes = len(state.get("knowledge_graph", {}).get("nodes", []))
+                        logger.info(f"[增量检查点] facts={facts_count}, kg_nodes={kg_nodes}, phase={state.get('phase')}")
+            except asyncio.CancelledError:
+                pass
+
         try:
             # Phase 1: Plan
             if await check_cancelled():
@@ -597,8 +611,10 @@ class DeepResearchGraph:
                 return
             yield {"type": "phase", "phase": "researching", "content": "开始深度搜索..."}
             state["phase"] = ResearchPhase.RESEARCHING.value
+            periodic_save_task = asyncio.create_task(start_periodic_save())
             async for msg in run_agent_with_streaming(self.scout):
                 yield msg
+            periodic_save_task.cancel()
             state["messages"] = []
             # 保存检查点（含步骤信息）
             cp_event = await save_checkpoint_async({
@@ -618,11 +634,13 @@ class DeepResearchGraph:
                 return
             yield {"type": "phase", "phase": "analyzing", "content": "开始数据分析..."}
             state["phase"] = ResearchPhase.ANALYZING.value
+            periodic_save_task = asyncio.create_task(start_periodic_save())
             async for msg in run_agent_with_streaming(self.data_analyst):
                 yield msg
             state["messages"] = []
             async for msg in run_agent_with_streaming(self.wizard):
                 yield msg
+            periodic_save_task.cancel()
             state["messages"] = []
             # 保存检查点（含步骤信息）
             cp_event = await save_checkpoint_async({
