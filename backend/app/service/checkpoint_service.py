@@ -308,16 +308,16 @@ class CheckpointService:
         """
         清理状态以便存储
 
-        移除不可序列化的内容，保留可恢复的数据
+        移除不可序列化的内容，保留可恢复的数据。跳过以 '_' 开头的内部键。
         """
         clean = {}
         for key, value in state.items():
+            if key.startswith('_'):
+                continue
             try:
-                # 尝试序列化测试
-                json.dumps(value, default=str)
+                json.dumps({key: value})
                 clean[key] = value
             except (TypeError, ValueError):
-                # 跳过不可序列化的值，或转换为字符串
                 if isinstance(value, (list, tuple)):
                     clean[key] = [str(v) for v in value]
                 elif isinstance(value, dict):
