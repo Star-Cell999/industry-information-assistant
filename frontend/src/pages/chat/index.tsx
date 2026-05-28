@@ -1235,12 +1235,21 @@ export default function Index() {
     if (!id || hasLoadedCheckpoint.current) return
 
     async function loadCheckpoint() {
-      try {
-        console.log('[恢复状态] 开始加载检查点, session_id:', id)
-        const res = await api.session.getFullResearchCheckpoint(id!)
-        const response = (res as any).data || res
-        console.log('[恢复状态] API响应:', { success: response?.success, hasCheckpoint: !!response?.checkpoint })
-        if (response?.success && response?.checkpoint) {
+      const maxRetries = 3
+      const retryDelay = 2000
+
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+          const res = await api.session.getFullResearchCheckpoint(id!)
+          const response = (res as any).data || res
+          if (attempt === 0) {
+            console.log('[恢复状态] 开始加载检查点, session_id:', id)
+            console.log('[恢复状态] API响应:', { success: response?.success, hasCheckpoint: !!response?.checkpoint })
+          } else {
+            console.log(`[恢复状态] 重试第 ${attempt} 次加载检查点`)
+          }
+
+          if (response?.success && response?.checkpoint) {
           const checkpoint = response.checkpoint
           console.log('[恢复状态] 检查点详情:', {
             phase: checkpoint.phase,
@@ -1405,6 +1414,18 @@ export default function Index() {
                 lastAssistant.type = ChatType.Deepsearch
                 setCurrentChatItem(lastAssistant)
                 console.log('[恢复状态] 已设置消息类型为 Deepsearch, type=', lastAssistant.type)
+              } else {
+                // 兜底：深度搜索的 SSE 回复不存为 chat message，导致无 assistant 消息
+                // 创建虚拟 ChatItem 以启用 isDeepResearchMode 和研究面板渲染
+                const virtualAssistant: API.ChatItem = {
+                  id: createChatId(),
+                  role: ChatRole.Assistant,
+                  type: ChatType.Deepsearch,
+                  content: '',
+                  reactMode: true,
+                }
+                setCurrentChatItem(virtualAssistant)
+                console.log('[恢复状态] 无 assistant 消息，已创建虚拟 ChatItem 以启用研究面板')
               }
               console.log('[恢复状态] 消息已存在，仅恢复研究UI状态')
             }
@@ -1424,17 +1445,27 @@ export default function Index() {
               }
             })
             console.log('[恢复状态] ✅ 恢复完成，最终状态:', finalSummary)
+            return
           }
+          console.log('[恢复状态] 未找到有效检查点，即将重试')
         } else {
           console.log('[恢复状态] 未找到有效检查点')
         }
       } catch (e) {
         console.log('[恢复状态] 加载失败:', e)
       }
+
+      if (attempt < maxRetries - 1) {
+        await new Promise(r => setTimeout(r, retryDelay))
+      }
     }
 
-    loadCheckpoint()
-  }, [id, chat])
+    console.log('[恢复状态] 重试耗尽，无检查点可恢复')
+    hasLoadedCheckpoint.current = true
+  }
+
+  loadCheckpoint()
+}, [id, chat])
 
   useEffect(() => {
     if (ctx?.data?.message && !hasSentInitialMessage.current) {
