@@ -46,4 +46,6 @@ langfuse/
 # Cache
 .cache/
 *.cache
+# Personal notes (not for public repo)
+backend/一些讲解文档/
 USER_ACTION.md
